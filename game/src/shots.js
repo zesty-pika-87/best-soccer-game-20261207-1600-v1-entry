@@ -75,17 +75,29 @@ export function stageShot(name, world) {
   world.reset();
   if (name === 'play') {
     simulate(world, PLAY_SECONDS, null);
+    // If a goal was just celebrated at the target time, the frame would be a
+    // GOAL banner, not open play. Wait the celebration out, then let the
+    // kickoff settle for three seconds so the frame shows the ball in play.
+    let waited = 0;
+    while (world.state.celebrate > 0 && waited < 5) {
+      world.step(STEP, autopilotControl(world), null);
+      waited += STEP;
+    }
+    if (waited > 0) simulate(world, 3, null);
     return { screen: SCREEN_PLAY, best: 0, note: `play at ${PLAY_SECONDS}s, ${world.state.score.blue}-${world.state.score.red}` };
   }
   if (name === 'goal') {
+    // The player's team scores the goal: the frame is the Senja Blues
+    // celebrating, with the crowd reacting. A red goal would read as the
+    // player losing.
     for (let seedTry = 0; seedTry < 16; seedTry += 1) {
       world.reset();
       let scored = false;
       const steps = Math.floor(GOAL_LIMIT_SECONDS / STEP);
       for (let i = 0; i < steps; i += 1) {
-        const before = world.state.score.blue + world.state.score.red;
+        const before = world.state.score.blue;
         world.step(STEP, autopilotControl(world), null);
-        if (world.state.score.blue + world.state.score.red > before) { scored = true; break; }
+        if (world.state.score.blue > before) { scored = true; break; }
         if (world.state.over) break;
       }
       if (scored) {

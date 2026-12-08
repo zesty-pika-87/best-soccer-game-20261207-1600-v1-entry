@@ -138,12 +138,16 @@ export function createWorld(random) {
       const tooClose = d < 90 ? 2.5 : 0;
       const shortPenalty = d < 70 ? 1.2 : 0;
       const foesNear = teamOf(otherTeam(carrier.team)).filter((f) => dist(f.x, f.y, mate.x, mate.y) < 70).length;
+      // A defender standing in the corridor turns the pass into an
+      // interception, so a blocked lane costs far more than a marked receiver.
+      // The corridor is wider than the interception radius: defenders close
+      // in while the ball travels.
       const laneBlocked = teamOf(otherTeam(carrier.team)).some((f) => {
         const t = clamp(((f.x - carrier.x) * toMate.x + (f.y - carrier.y) * toMate.y) / Math.max(d, 1), 0, 1);
         const px = carrier.x + toMate.x * t * d; const py = carrier.y + toMate.y * t * d;
-        return dist(f.x, f.y, px, py) < 26;
+        return dist(f.x, f.y, px, py) < 32;
       });
-      const score = alignment * 2.2 + progress * 1.6 - d / 500 - foesNear * 0.5 - (laneBlocked ? 0.9 : 0) - shortPenalty - tooClose;
+      const score = alignment * 2.2 + progress * 1.6 - d / 500 - foesNear * 0.8 - (laneBlocked ? 1.2 : 0) - shortPenalty - tooClose;
       if (score > bestScore) { bestScore = score; best = mate; }
     }
     return best;
@@ -338,6 +342,17 @@ export function createWorld(random) {
       const away = { x: carrier.x - nearestFoe.player.x, y: carrier.y - nearestFoe.player.y };
       return { move: away, sprint: true, pass: false, shoot: false, aimX: goal.x, aimY: goal.y };
     }
+    // Not pressed: move the ball up the pitch with a pass when a lane is
+    // open, instead of dribbling into the press. A pass whose midpoint is
+    // clear of blue shirts rarely gets cut out.
+    if (goalDist > 250) {
+      const mate = choosePassTarget(carrier, goal.x, goal.y);
+      if (mate && mate.x < carrier.x - 40) {
+        const midX = (carrier.x + mate.x) / 2; const midY = (carrier.y + mate.y) / 2;
+        const laneGuard = nearestPlayer(midX, midY, teamOf('blue').filter((p) => p.role !== 'gk'));
+        if (laneGuard.distance > 60) return { move: { x: 0, y: 0 }, sprint: false, pass: true, shoot: false, aimX: mate.x, aimY: mate.y };
+      }
+    }
     return { move: { x: goal.x - carrier.x, y: (goal.y - carrier.y) * 0.6 }, sprint: goalDist > 200, pass: false, shoot: false, aimX: goal.x, aimY: goal.y };
   }
 
@@ -367,6 +382,13 @@ export function createWorld(random) {
     }
     if (carrier.tackleTimer > 0) carrier.tackleTimer -= dt;
     if (carrier.kickTimer > 0) carrier.kickTimer -= dt;
+    // Defending: the driven player tackles like any defender when it reaches
+    // the opposing carrier. Without this the human could chase forever and
+    // never win the ball back.
+    if (!hasBall) {
+      const foe = ballCarrier();
+      if (foe && foe.team !== carrier.team) return tryTackle(carrier, foe);
+    }
     if (control.pass && hasBall) return tryPass(carrier, control.aimX, control.aimY);
     if (control.shoot && hasBall) return tryShoot(carrier);
     return EVENT_NONE;

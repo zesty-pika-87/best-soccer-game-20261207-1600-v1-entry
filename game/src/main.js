@@ -131,9 +131,10 @@ function runGame() {
 
   function controlForFrame() {
     if (demo) return autopilotControl(world);
-    const carrier = world.ballCarrier();
-    if (!carrier || carrier.team !== 'blue') return null;
-    return input.takeControl(carrier);
+    // The human always drives the controlled player, with or without the
+    // ball: defending is half the game. The world strips pass and shoot when
+    // the controlled player is not the carrier, and tackles for it instead.
+    return input.takeControl(world.state.controlled);
   }
 
   function frame(now) {
